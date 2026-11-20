@@ -1,2 +1,2 @@
-# Proyeccto_VIII_LCM_MLL
+# Proyecto_VIII_LCM_MLL
 Proyecto ML + Clasificación
