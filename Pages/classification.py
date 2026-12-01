@@ -1,122 +1,150 @@
+from pathlib import Path
 import joblib
+import matplotlib.pyplot as plt
+import numpy as np
 import pandas as pd
 import streamlit as st
 
 st.set_page_config(
-    page_title="Clasificación ML - Violencia contra la Mujer (SES 2025)",
+    page_title="Clasificación Violencia Física — ML",
     page_icon="📊",
-    layout="wide"
+    layout="wide",
 )
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+MODEL_PATH = BASE_DIR / "Models" / "model_clasifi.pkl"
+DATA_PATH = BASE_DIR / "Data_tmp" / "df_EDA.parquet"
+
+
 @st.cache_resource
-def load_artifact(path="modelo_clasifi.pkl"):
+def load_artifact(path: Path) -> dict:
     return joblib.load(path)
 
-artifact = load_artifact()
-model = artifact["pipeline"]
-categories = artifact["categories"]
-metrics = artifact["metrics"]
 
-# Sidebar con información del modelo
-with st.sidebar:
-    st.header("Información del Modelo")
-    st.write("**Algoritmo:** Random Forest Classifier")
-    st.write("**Variable Objetivo:** `Violencia_fisica` (Sim / Não)")
-    col_m1, col_m2 = st.columns(2)
-    col_m1.metric("ROC-AUC", f"{metrics['roc_auc']:.3f}")
-    col_m2.metric("Accuracy", f"{metrics['accuracy']:.1%}")
-    st.divider()
-    st.caption("Modelo entrenado con datos SES 2025 (46.508 registros válidos).")
+@st.cache_data
+def load_eda_sample(path: Path) -> pd.DataFrame | None:
+    if path.exists():
+        return pd.read_parquet(path)
+    return None
 
-st.title("📊 Sistema de Clasificación: Perfil de Violencia Física")
 
-tab1, tab2 = st.tabs(["🔍 Predicción Individual", "📁 Predicción por Lotes (CSV)"])
+if not MODEL_PATH.exists():
+    st.error(f"No se encontró el artefacto en `{MODEL_PATH}`. Ejecuta primero la celda de exportación en el notebook.")
+    st.stop()
 
-# --- PESTAÑA 1: PREDICCIÓN INDIVIDUAL ---
-with tab1:
-    st.subheader("Introduce las características del registro")
+artifact = load_artifact(MODEL_PATH)
+pipeline = artifact["pipeline"]
+features = artifact["features"]
+metrics = artifact.get("metrics", {})
+categories = artifact.get("categories", {})
+top_municipios = artifact.get("top_municipios", [])
 
-    with st.form("form_prediccion"):
-        c1, c2, c3 = st.columns(3)
+df_eda = load_eda_sample(DATA_PATH)
 
-        with c1:
-            Edad_N = st.number_input("Edad de la víctima", min_value=0.0, max_value=110.0, value=28.0, step=1.0)
-            Mes_notificación = st.slider("Mes de notificación", min_value=1, max_value=12, value=9)
-            Raza = st.selectbox("Raza / Color", categories["Raza"])
-            Residencia = st.selectbox("Municipio de residencia", categories["Residencia"])
+# --- Cabecera ---
+st.title("Estudio de Análisis de Clasificación: Violencia Física")
+st.caption(
+    "Visualización de resultados del modelo exportado (`model_clasifi.pkl`) y simulador interactivo de predicción."
+)
 
-        with c2:
-            Lugar_suceso = st.selectbox("Lugar de ocurrencia", categories["Lugar_suceso"])
-            Más_veces = st.selectbox("¿Ocurrió otras veces?", categories["Más_veces"])
-            Autolesiones = st.selectbox("¿Lesión autoprovocada?", categories["Autolesiones"])
-            Involucrados = st.selectbox("Número de involucrados", categories["Involucrados"])
+# --- Pestañas principales ---
+tab_resumen, tab_simulador, tab_datos = st.tabs([
+    "📈 Rendimiento y Modelo",
+    "🔮 Simulador de Predicción",
+    "🗂️ Contexto y Categorías",
+])
 
-        with c3:
-            sexo_autor = st.selectbox("Sexo del autor", categories["sexo_autor"])
-            Orientación_sexual = st.selectbox("Orientación sexual", categories["Orientación_sexual"])
-            Identidad = st.selectbox("Identidad de género", categories["Identidad"])
+with tab_resumen:
+    st.subheader("Métricas principales en conjunto de prueba")
+    col1, col2, col3, col4 = st.columns(4)
+    col1.metric("ROC-AUC (Random Forest)", f"{metrics.get('roc_auc', 'N/D')}")
+    col2.metric("Accuracy (Random Forest)", f"{metrics.get('accuracy', 'N/D')}")
+    col3.metric("Nº de predictores", f"{len(features)}")
+    col4.metric("Target", "Violencia_fisica (Sim / Não)")
 
-        submitted = st.form_submit_button("Calcular Clasificación", use_container_width=True)
+    st.markdown("---")
+    st.subheader("Importancia de variables (Random Forest)")
 
-    if submitted:
-        input_data = pd.DataFrame([{
-            "Edad_N": Edad_N,
-            "Mes_notificación": Mes_notificación,
-            "Raza": Raza,
-            "Residencia": Residencia,
-            "Lugar_suceso": Lugar_suceso,
-            "Más_veces": Más_veces,
-            "Autolesiones": Autolesiones,
-            "Involucrados": Involucrados,
-            "sexo_autor": sexo_autor,
-            "Orientación_sexual": Orientación_sexual,
-            "Identidad": Identidad
-        }])
+    try:
+        prep = pipeline.named_steps["prep"]
+        rf_model = pipeline.named_steps["model"]
+        feature_names = prep.get_feature_names_out()
+        importances = rf_model.feature_importances_
 
-        pred = model.predict(input_data)[0]
-        proba_sim = model.predict_proba(input_data)[0][1]
-
-        st.divider()
-        res_col1, res_col2 = st.columns([1, 2])
-
-        with res_col1:
-            st.metric("Probabilidad de Violencia Física ('Sim')", f"{proba_sim:.1%}")
-            st.progress(float(proba_sim))
-
-        with res_col2:
-            if pred == 1:
-                st.error("### Resultado: **Sim** (Alta probabilidad de violencia física)")
-                st.write("El perfil introducido coincide con patrones asociados a notificación de violencia física.")
-            else:
-                st.success("### Resultado: **Não** (Baja probabilidad de violencia física)")
-                st.write("El perfil introducido no presenta patrones predominantes de violencia física.")
-
-# --- PESTAÑA 2: PREDICCIÓN POR LOTES ---
-with tab2:
-    st.subheader("Sube un archivo CSV para clasificar múltiples registros")
-    st.write("El archivo debe usar `;` como separador y mantener la estructura del dataset original.")
-
-    uploaded_file = st.file_uploader("Selecciona tu archivo CSV", type=["csv"])
-
-    if uploaded_file is not None:
-        df_batch = pd.read_csv(uploaded_file, sep=";", encoding="utf-8")
-        df_batch["Edad_N"] = pd.to_numeric(df_batch["Edad_N"].astype(str).str.replace(",", "."), errors="coerce")
-        df_batch["Mes_notificación"] = pd.to_datetime(df_batch["dt_notific"], errors="coerce")
-        df_batch["Mes_notificación"] = df_batch["Mes_notificación"].dt.month
-        df_batch["municipio_grupo"] = df_batch["id_mn_resi"].apply(
-            lambda x: x if x in artifact["top_municipios"] else "Outros"
+        imp_df = (
+            pd.DataFrame({"feature": feature_names, "importance": importances})
+            .sort_values("importance", ascending=False)
+            .head(15)
         )
 
-        X_batch = df_batch[artifact["features"]]
-        df_batch["Prediccion_viol_fisic"] = ["Sim" if p == 1 else "Não" for p in model.predict(X_batch)]
-        df_batch["Probabilidad_Sim"] = model.predict_proba(X_batch)[:, 1].round(4)
+        fig, ax = plt.subplots(figsize=(9, 5))
+        ax.barh(imp_df["feature"][::-1], imp_df["importance"][::-1])
+        ax.set_xlabel("Importancia")
+        ax.set_title("Top 15 características más influyentes")
+        plt.tight_layout()
+        st.pyplot(fig)
+        plt.close(fig)
+    except Exception as e:
+        st.info(f"No se pudo extraer la importancia de características automáticamente: {e}")
 
-        st.dataframe(df_batch[["dt_notific", "idade", "local_ocor", "autor_sexo", "Prediccion_viol_fisic", "Probabilidad_Sim"]].head(20))
-
-        csv_out = df_batch.to_csv(index=False, sep=";").encode("utf-8")
-        st.download_button(
-            label="📥 Descargar resultados en CSV",
-            data=csv_out,
-            file_name="predicciones_violencia.csv",
-            mime="text/csv"
+    with st.expander("Notas metodológicas del estudio"):
+        st.markdown(
+            """
+            - **Variable objetivo (`Violencia_fisica`):** Filtrada a `"Sim"` (1) y `"Não"` (0).
+            - **Preprocesamiento:** Mediana para variables numéricas; imputación constante `"Desconhecido"` + `OneHotEncoder(handle_unknown="ignore")` para categóricas.
+            - **Prevención de Data Leakage:** Se excluyen variables de violencia psicológica o sexual como predictores directos del riesgo de violencia física.
+            """
         )
+
+with tab_simulador:
+    st.subheader("Simulación de caso")
+    st.write("Ajusta los valores de entrada para obtener la probabilidad estimada por el pipeline.")
+
+    num_cols = ["Edad_N", "Mes_notificación"]
+    cat_cols = [c for c in features if c not in num_cols]
+
+    input_data: dict[str, object] = {}
+
+    c_num1, c_num2 = st.columns(2)
+    with c_num1:
+        edad_default = float(df_eda["Edad_N"].median()) if df_eda is not None and "Edad_N" in df_eda else 25.0
+        input_data["Edad_N"] = st.number_input("Edad_N", min_value=0.0, max_value=120.0, value=edad_default, step=1.0)
+    with c_num2:
+        input_data["Mes_notificación"] = st.slider("Mes_notificación", min_value=1, max_value=12, value=9)
+
+    st.markdown("**Variables categóricas**")
+    cols_grid = st.columns(3)
+    for idx, col in enumerate(cat_cols):
+        opts = categories.get(col, ["Desconhecido"])
+        # Asegura una opción segura por defecto
+        default_idx = 0
+        if "Ignorado" in opts:
+            default_idx = opts.index("Ignorado")
+        elif "Desconhecido" in opts:
+            default_idx = opts.index("Desconhecido")
+
+        with cols_grid[idx % 3]:
+            input_data[col] = st.selectbox(f"{col}", options=opts, index=default_idx)
+
+    if st.button("Calcular predicción", type="primary"):
+        row_df = pd.DataFrame([input_data])[features]
+        pred_class = int(pipeline.predict(row_df)[0])
+        pred_proba = float(pipeline.predict_proba(row_df)[0, 1])
+
+        st.markdown("---")
+        r1, r2 = st.columns(2)
+        etiqueta = "Sim (Clase 1)" if pred_class == 1 else "Não (Clase 0)"
+        r1.metric("Predicción", etiqueta)
+        r2.metric("Probabilidad de Violencia Física ('Sim')", f"{pred_proba:.2%}")
+
+with tab_datos:
+    st.subheader("Top 10 municipios por residencia (exportados en el artefacto)")
+    if top_municipios:
+        st.table(pd.DataFrame({"Top Residencia": top_municipios}))
+    else:
+        st.info("No hay lista de `top_municipios` en el artefacto.")
+
+    if df_eda is not None:
+        st.markdown("---")
+        st.subheader("Muestra del dataset EDA (`df_EDA.parquet`)")
+        st.dataframe(df_eda.head(20), use_container_width=True)
