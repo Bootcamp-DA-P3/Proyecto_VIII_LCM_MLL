@@ -22,7 +22,7 @@ from sklearn.metrics import (
 
 # Configuración general de la página
 st.set_page_config(
-    page_title="Violencia sexual — Modelos de Regresión",
+    page_title="Modelos de Regresión - Violencia sexual",
     page_icon="📊",
     layout="wide",
 )
@@ -202,11 +202,17 @@ def entrenar_modelo_ridge(data: pd.DataFrame, alpha: float = 1.0):
 
 
 # --- Interfaz principal ---
-st.title("Violencia sexual — Regresión lineal y logistica")
+st.title("Modelos de Regresión lineal y logistica")
 st.markdown(
-    "Exploración interactiva de dos enfoques de modelado sobre el dataset de notificaciones: "
-    "**Regresión Logística** para estimar la probabilidad de `Violencia_sexual` y "
-    "**Regresión Lineal Regularizada (Ridge)** para modelar la edad (`Edad_N`)."
+    "Exploración interactiva de dos enfoques de modelado sobre el dataset: "
+)
+
+st.markdown(
+    "**Regresión Logística** para estimar la probabilidad de `Violencia_sexual`"
+)
+
+st.markdown(
+    "**Regresión Lineal Regularizada (Ridge)** para modelar la edad (`Edad_N`)"
 )
 
 parquet_path = resolver_ruta_parquet()
@@ -246,8 +252,16 @@ tab_log, tab_ridge, tab_sim = st.tabs(
     ]
 )
 
+# ------------------------------------------
 # --- PESTAÑA 1: REGRESIÓN LOGÍSTICA ---
+# ------------------------------------------
 with tab_log:
+
+    with st.container(border=True):
+        st.markdown("""Este modelo estima qué factores (**edad**, **lugar del suceso**, **sexo del autor**, **concurrencia con violencia física o psicológica**, entre otros) aumentan o disminuyen la probabilidad de que el caso notificado involucre violencia sexual.""")
+    
+    # ---
+
     res_log = entrenar_modelo_logistico(data)
 
     col1, col2, col3 = st.columns(3)
@@ -258,7 +272,10 @@ with tab_log:
         f"{res_log['report_df'].loc['Sim (1)', 'recall']:.4f}",
     )
 
+    # ---
+
     st.subheader("Reporte de clasificación y Matriz de confusión")
+    
     c_rep, c_cm = st.columns([1.4, 1])
     with c_rep:
         st.dataframe(
@@ -282,6 +299,13 @@ with tab_log:
         plt.tight_layout()
         st.pyplot(fig_cm)
         plt.close(fig_cm)
+
+    # ---
+
+    with st.container(border=True):
+            st.markdown("""En análisis de datos profesional, no basta con predecir; hay que explicar qué variables pesan más en el modelo.""")
+        
+    # ---
 
     st.subheader("Factores asociados y Curva ROC")
     c_coef, c_roc = st.columns([1.5, 1])
@@ -328,8 +352,16 @@ with tab_log:
     with st.expander("Ver tabla completa de coeficientes y Odds Ratios"):
         st.dataframe(res_log["df_importancia"], use_container_width=True)
 
+# ------------------------------------------
 # --- PESTAÑA 2: REGRESIÓN RIDGE ---
+# ------------------------------------------
 with tab_ridge:
+
+    with st.container(border=True):
+            st.markdown("""Este modelo estima qué factores (**edad**, **lugar del suceso**, **sexo del autor**, **concurrencia con violencia física o psicológica**, entre otros) aumentan o disminuyen la probabilidad de que el caso notificado involucre violencia sexual.""")
+        
+    # ---
+
     res_ridge = entrenar_modelo_ridge(data, alpha=alpha_ridge)
 
     m1, m2, m3 = st.columns(3)
@@ -349,7 +381,9 @@ with tab_ridge:
     st.pyplot(fig_disp)
     plt.close(fig_disp)
 
+# ------------------------------------------
 # --- PESTAÑA 3: SIMULADOR ---
+# ------------------------------------------
 with tab_sim:
     st.subheader("Simular probabilidad de Violencia Sexual")
     res_log = entrenar_modelo_logistico(data)
