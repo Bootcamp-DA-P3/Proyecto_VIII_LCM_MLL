@@ -5,6 +5,7 @@ from pathlib import Path
 st.set_page_config(page_title="Proyecto VIII", layout="wide")
 
 RUTA_PARQUET = Path("Data_tmp/df_EDA.parquet")
+RUTA_PRE = Path("Data_tmp/df_pre.parquet")
 
 # Cargamos el .parquet para todas las pestañas
 @st.cache_data

@@ -22,11 +22,11 @@ with st.container(border=True):
     col1, col2, col3 = st.columns(3)
 
     with col1:
-        st.markdown("**Leidy Carolina Meneses**")
-        st.caption("Data Analyts")
+        st.markdown("**Carol Rueda**")
+        st.caption("Data Analyst")
 
     with col2:
         st.markdown("**Miguel López**")
-        st.caption("Data Analyts")
+        st.caption("Data Analyst")
 
 st.divider()

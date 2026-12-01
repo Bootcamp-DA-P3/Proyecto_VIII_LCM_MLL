@@ -5,6 +5,26 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+
+
+import numpy as np
+import pandas as pd
+import matplotlib.pyplot as plt
+import seaborn as sns
+import joblib
+
+from sklearn.compose import ColumnTransformer
+from sklearn.ensemble import RandomForestClassifier
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.metrics import ConfusionMatrixDisplay, classification_report, roc_auc_score, roc_curve
+from sklearn.model_selection import train_test_split
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder
+
+
+
+
 st.set_page_config(
     page_title="Clasificación Violencia Física — ML",
     page_icon="📊",
@@ -48,10 +68,11 @@ st.caption(
 )
 
 # --- Pestañas principales ---
-tab_resumen, tab_simulador, tab_datos = st.tabs([
+tab_resumen, tab_simulador, tab_datos, ejemplo = st.tabs([
     "📈 Rendimiento y Modelo",
     "🔮 Simulador de Predicción",
     "🗂️ Contexto y Categorías",
+    "🗂️ Ejemplo",
 ])
 
 with tab_resumen:
@@ -148,3 +169,71 @@ with tab_datos:
         st.markdown("---")
         st.subheader("Muestra del dataset EDA (`df_EDA.parquet`)")
         st.dataframe(df_eda.head(20), use_container_width=True)
+
+with ejemplo:
+    st.subheader("pagina de prueba")
+    
+    try:
+        target_col = "Violencia_fisica"
+        df_model = df_eda[df_eda[target_col].isin(["Sim", "Não"])].copy()
+        y = (df_model[target_col] == "Sim").astype(int)
+
+        feature_cols = ["Edad_N", "Mes_notificación", "Raza", "Residencia",
+                        "Lugar_suceso", "Más_veces", "Autolesiones", "Involucrados",
+                        "sexo_autor", "Orientación_sexual", "Identidad"
+                        ]
+        X = df_model[feature_cols]
+
+        num_cols = ["Edad_N", "Mes_notificación"]
+        cat_cols = [c for c in feature_cols if c not in num_cols]
+
+        # Preprocesador
+        preprocessor = ColumnTransformer([
+            ("num", SimpleImputer(strategy="median"), num_cols),
+            ("cat", Pipeline([
+                ("imputer", SimpleImputer(strategy="constant", fill_value="Desconhecido")),
+                ("onehot", OneHotEncoder(handle_unknown="ignore"))
+            ]), cat_cols)
+        ])
+
+        # 5. Dividimos los datos en entrenamiento y prueba
+        X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
+
+        # 6. Comparativa de modelos
+        modelos = {
+            "Regresión Logística": LogisticRegression(max_iter=10000),
+            "Random Forest": RandomForestClassifier(n_estimators=200, max_depth=12, random_state=42, n_jobs=-1)
+        }
+
+        fig1 = plt.figure(figsize=(8, 6))
+        for nombre, clf in modelos.items():
+            pipe = Pipeline([("prep", preprocessor), ("model", clf)])
+            pipe.fit(X_train, y_train)
+            y_pred = pipe.predict(X_test)
+            y_proba = pipe.predict_proba(X_test)[:, 1]
+            auc = roc_auc_score(y_test, y_proba)
+
+            print(f"--- {nombre} (ROC-AUC: {auc:.4f}) ---")
+            print(classification_report(y_test, y_pred))
+
+            fpr, tpr, _ = roc_curve(y_test, y_proba)
+            plt.plot(fpr, tpr, label=f"{nombre} (AUC = {auc:.3f})")
+
+            if nombre == "Random Forest":
+                best_pipeline = pipe
+
+        plt.plot([0, 1], [0, 1], "k--")
+        plt.title("Curva ROC Comparativa")
+        plt.xlabel("Tasa de Falsos Positivos")
+        plt.ylabel("Tasa de Verdaderos Positivos")
+        plt.legend()
+        st.pyplot(fig1)
+        plt.close()
+
+        fig2 = plt.figure(figsize=(8, 6))
+        ConfusionMatrixDisplay.from_estimator(best_pipeline, X_test, y_test, display_labels=["Não", "Sim"], cmap="Blues")
+        plt.title("Matriz de Confusión - Random Forest")
+        st.pyplot(fig2)
+
+    except Exception as e:
+        st.info(f"No se pudo extraer la importancia de características automáticamente: {e}")
