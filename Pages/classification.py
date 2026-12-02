@@ -67,7 +67,11 @@ def validate_artifact(artifact):
 
 def build_input_dataframe(values: dict):
     return pd.DataFrame([values])
-
+def split_features(features, numerical_list):
+    #Separación de las features en numéricas y categóricas de forma segura.
+    num = [c for c in numerical_list if c in features]
+    cat = [c for c in features if c not in numerical_list]
+    return num, cat
 # ============================================================
 # INFERENCIA
 # ============================================================
