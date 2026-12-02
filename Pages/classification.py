@@ -247,9 +247,9 @@ with ejemplo:
             ])
         }
 
-        fig1 = plt.figure(figsize=(8, 6))
-        for nombre, clf in modelos.items():
-            pipe = Pipeline([("prep", preprocessor), ("model", clf)])
+        fig1, ax1 = plt.subplots(figsize=(8, 6))
+        best_pipeline = None # Inicializamos
+        for nombre, pipe in modelos.items():
             pipe.fit(X_train, y_train)
             y_pred = pipe.predict(X_test)
             y_proba = pipe.predict_proba(X_test)[:, 1]
@@ -261,21 +261,34 @@ with ejemplo:
             fpr, tpr, _ = roc_curve(y_test, y_proba)
             plt.plot(fpr, tpr, label=f"{nombre} (AUC = {auc:.3f})")
 
+            # Guardamos el pipeline de Random Forest para la matriz de confusión
+
             if nombre == "Random Forest":
                 best_pipeline = pipe
 
-        plt.plot([0, 1], [0, 1], "k--")
-        plt.title("Curva ROC Comparativa")
-        plt.xlabel("Tasa de Falsos Positivos")
-        plt.ylabel("Tasa de Verdaderos Positivos")
-        plt.legend()
+                # ... dentro del loop
+        ax1.plot(fpr, tpr, label=f"{nombre} (AUC = {auc:.3f})")
+        
+        # ... después del loop
+        ax1.plot([0, 1], [0, 1], "k--")
+        ax1.set_title("Curva ROC Comparativa")
+        ax1.set_xlabel("Tasa de Falsos Positivos")
+        ax1.set_ylabel("Tasa de Verdaderos Positivos")
+        ax1.legend()
         st.pyplot(fig1)
         plt.close()
 
-        fig2 = plt.figure(figsize=(8, 6))
-        ConfusionMatrixDisplay.from_estimator(best_pipeline, X_test, y_test, display_labels=["Não", "Sim"], cmap="Blues")
-        plt.title("Matriz de Confusión - Random Forest")
+        # Matriz de Confusión
+        
+        fig2, ax2 = plt.subplots(figsize=(8, 6))
+        disp = ConfusionMatrixDisplay.from_estimator(
+            best_pipeline, X_test, y_test,
+            display_labels=["Não", "Sim"],
+            cmap="Blues",
+            ax=ax2
+        )
+        ax2.set_title("Matriz de Confusión - Random Forest")
         st.pyplot(fig2)
-
+        plt.close(fig2)
     except Exception as e:
-        st.info(f"No se pudo extraer la importancia de características automáticamente: {e}")
+        st.error(f"Error al generar las gráficas: {e}")
