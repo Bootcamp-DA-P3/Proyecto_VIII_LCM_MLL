@@ -104,9 +104,7 @@ df_eda = load_eda_sample(DATA_PATH)
 # APP
 # ============================================================
 
-def main():
-
-    st.title("Estudio de Análisis de Clasificación: Violencia Física")
+st.title("Estudio de Análisis de Clasificación: Violencia Física")
 st.caption(
     "Visualización de resultados del modelo exportado (`model_clasifi.pkl`) y simulador interactivo de predicción."
 )
@@ -245,8 +243,23 @@ with ejemplo:
 
         # Comparativa de modelos
         modelos = {
-            "Regresión Logística": LogisticRegression(max_iter=10000),
-            "Random Forest": RandomForestClassifier(n_estimators=200, max_depth=12, random_state=42, n_jobs=-1)
+            "Regresión Logística": Pipeline([
+        ("prep", preprocessor), rte del pipeline
+        ("model", LogisticRegression(max_iter=10000))
+    ]),
+    "Random Forest": Pipeline([
+        ("prep", preprocessor),
+        ("model", RandomForestClassifier(n_estimators=200, max_depth=12, random_state=42, n_jobs=-1)
+        ]),
+            "Random Forest": Pipeline([
+                ("prep", preprocessor),
+                ("model", RandomForestClassifier(
+                    n_estimators=200,
+                    max_depth=12,
+                    random_state=42,
+                    n_jobs=-1
+                ))
+            ])
         }
 
         fig1 = plt.figure(figsize=(8, 6))
