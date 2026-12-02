@@ -101,7 +101,15 @@ top_municipios = artifact.get("top_municipios", [])
 
 df_eda = load_eda_sample(DATA_PATH)
 
+# ============================================================
+# VALIDACIÓN DE DATOS
+# ============================================================
 
+missing_cols = [c for c in features if c not in df_eda.columns]
+if missing_cols:
+    st.error(f"⚠️ Error de integridad: El dataset EDA no contiene las columnas que el modelo espera: {missing_cols}")
+    st.stop()
+    
 # ============================================================
 # APP
 # ============================================================
