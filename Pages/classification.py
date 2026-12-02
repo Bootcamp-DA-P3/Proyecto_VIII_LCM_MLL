@@ -5,6 +5,7 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
+
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -18,14 +19,13 @@ from sklearn.preprocessing import OneHotEncoder
 # CONFIGURACIÓN
 # ============================================================
 
-
 st.set_page_config(
     page_title="Clasificación Violencia Física — ML",
     page_icon="📊",
     layout="wide",
 )
 
-BASE_DIR = Path(__file__).resolve().parent
+BASE_DIR = Path(__file__).resolve().parent.parent
 MODEL_PATH = BASE_DIR / "Models" / "model_clasifi.pkl"
 DATA_PATH = BASE_DIR / "Data_tmp" / "df_EDA.parquet"
 
@@ -35,6 +35,10 @@ DATA_PATH = BASE_DIR / "Data_tmp" / "df_EDA.parquet"
 
 @st.cache_resource
 def load_artifact(path: Path) -> dict:
+    if not MODEL_PATH.exists():
+        raise FileNotFoundError(
+            f"No se encontró el modelo: {MODEL_PATH}"
+        )
     return joblib.load(path)
 
 
@@ -43,6 +47,13 @@ def load_eda_sample(path: Path) -> pd.DataFrame | None:
     if path.exists():
         return pd.read_parquet(path)
     return None
+
+
+def split_features(features, numerical_list):
+    """Separa las features en numéricas y categóricas de forma segura."""
+    num = [c for c in numerical_list if c in features]
+    cat = [c for c in features if c not in numerical_list]
+    return num, cat
 
 # ============================================================
 # INFERENCIA
@@ -54,18 +65,40 @@ def predict(pipeline, data):
         probability = pipeline.predict_proba(data)[0, 1] 
     else:
         probability = None
-
+    return prediction, probability
     if hasattr(pipeline, "predict_proba"):
         probability = (
             pipeline.predict_proba(data)
             .max()
         )
- 
+
     return prediction, probability
 
 
 if not MODEL_PATH.exists():
-    st.error(f"No se encontró el artefacto en `{MODEL_PATH}`. Ejecuta primero la celda de exportación en el notebook.")
+    st.error(f"No se encontró el artefacto en `{MODEL_PATH}`")
+    st.markdown("""
+    Para generar el archivo necesario, ejecuta la celda de exportación en tu notebook.
+    El archivo debe guardarse como `model_clasifi.pkl` dentro de la carpeta `Models/`.
+    
+    **Ejemplo de código en el Notebook:**
+    ```python
+    import joblib
+    from pathlib import Path
+    
+    # Guardar pipeline y metadatos
+    artifact = {
+        "pipeline": pipeline_final,
+        "features": features,
+        "metrics": metrics_dict,
+        "categories": categories_dict,
+        "top_municipios": top_municipios_list
+    }
+    
+    Path("Models").mkdir(exist_ok=True)
+    joblib.dump(artifact, "Models/model_clasifi.pkl")
+    ```
+    """)
     st.stop()
 
 artifact = load_artifact(MODEL_PATH)
@@ -85,22 +118,22 @@ missing_cols = [c for c in features if c not in df_eda.columns]
 if missing_cols:
     st.error(f"⚠️ Error de integridad: El dataset EDA no contiene las columnas que el modelo espera: {missing_cols}")
     st.stop()
-    
+
 # ============================================================
 # APP
 # ============================================================
 
-st.title("Estudio de Análisis de Clasificación: Violencia Física")
+st.title("Clasificación Violencia Física")
 st.caption(
     "Visualización de resultados del modelo exportado (`model_clasifi.pkl`) y simulador interactivo de predicción."
-)
+    )
 
 # --- Pestañas principales ---
-tab_resumen, tab_simulador, tab_datos, ejemplo = st.tabs([
+tab_resumen, tab_simulador, tab_datos, gráfico = st.tabs([
     "📈 Rendimiento y Modelo",
     "🔮 Simulador de Predicción",
     "🗂️ Contexto y Categorías",
-    "🗂️ Ejemplo",
+    "🗂️ Gráfico de Comparativa de Modelos",
 ])
 
 with tab_resumen:
@@ -108,9 +141,13 @@ with tab_resumen:
     col1, col2, col3, col4 = st.columns(4)
     col1.metric("ROC-AUC (Random Forest)", f"{metrics.get('roc_auc', 'N/D')}")
     col2.metric("Accuracy (Random Forest)", f"{metrics.get('accuracy', 'N/D')}")
-    col3.metric("Nº de predictores", f"{len(features)}")
-    col4.metric("Target", "Violencia_fisica (Sim / Não)")
-    # --- Matriz de Confusión ---
+    col3.metric("Precision (Clase 1)", f"{metrics.get('precision', 'N/D')}")
+    col4.metric("Recall (Clase 1)", f"{metrics.get('recall', 'N/D')}")
+
+    st.markdown("---")
+    
+    # --- Matriz de Confusión Numérica ---
+    
     st.markdown("---")
     st.subheader("Importancia de variables (Random Forest)")
 
@@ -197,7 +234,7 @@ with tab_datos:
         st.subheader("Muestra del dataset EDA (`df_EDA.parquet`)")
         st.dataframe(df_eda.head(20), use_container_width=True)
 
-with ejemplo:
+with gráfico:
     st.subheader("pagina de prueba")
     
     try:
@@ -205,14 +242,11 @@ with ejemplo:
         df_model = df_eda[df_eda[target_col].isin(["Sim", "Não"])].copy()
         y = (df_model[target_col] == "Sim").astype(int)
 
-        feature_cols = ["Edad_N", "Mes_notificación", "Raza", "Residencia",
-                        "Lugar_suceso", "Más_veces", "Autolesiones", "Involucrados",
-                        "sexo_autor", "Orientación_sexual", "Identidad"
-                        ]
+        feature_cols = features
+
         X = df_model[feature_cols]
 
-        num_cols = ["Edad_N", "Mes_notificación"]
-        cat_cols = [c for c in feature_cols if c not in num_cols]
+        num_cols, cat_cols = split_features(feature_cols, ["Edad_N", "Mes_notificación"])
 
         # Preprocesador
         preprocessor = ColumnTransformer([
@@ -223,19 +257,15 @@ with ejemplo:
             ]), cat_cols)
         ])
 
-        # Dividimos los datos en entrenamiento y prueba
+        # 5. Dividimos los datos en entrenamiento y prueba
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
-        # Comparativa de modelos
+        # 6. Comparativa de modelos
         modelos = {
             "Regresión Logística": Pipeline([
-        ("prep", preprocessor), rte del pipeline
-        ("model", LogisticRegression(max_iter=10000))
-    ]),
-    "Random Forest": Pipeline([
-        ("prep", preprocessor),
-        ("model", RandomForestClassifier(n_estimators=200, max_depth=12, random_state=42, n_jobs=-1)
-        ]),
+                ("prep", preprocessor),
+                ("model", LogisticRegression(max_iter=10000))
+            ]),
             "Random Forest": Pipeline([
                 ("prep", preprocessor),
                 ("model", RandomForestClassifier(
@@ -244,8 +274,8 @@ with ejemplo:
                     random_state=42,
                     n_jobs=-1
                 ))
-            ])
-        }
+                    ])
+            }
 
         fig1, ax1 = plt.subplots(figsize=(8, 6))
         best_pipeline = None # Inicializamos
@@ -275,6 +305,8 @@ with ejemplo:
         ax1.set_xlabel("Tasa de Falsos Positivos")
         ax1.set_ylabel("Tasa de Verdaderos Positivos")
         ax1.legend()
+        st.pyplot(fig1)
+        plt.close(fig1)
         st.pyplot(fig1)
         plt.close()
 
