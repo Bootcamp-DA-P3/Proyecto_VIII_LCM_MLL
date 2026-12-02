@@ -66,13 +66,7 @@ def predict(pipeline, data):
     else:
         probability = None
     return prediction, probability
-    if hasattr(pipeline, "predict_proba"):
-        probability = (
-            pipeline.predict_proba(data)
-            .max()
-        )
-
-    return prediction, probability
+    
 
 
 if not MODEL_PATH.exists():
@@ -257,10 +251,10 @@ with gráfico:
             ]), cat_cols)
         ])
 
-        # 5. Dividimos los datos en entrenamiento y prueba
+        # Dividimos los datos en entrenamiento y prueba
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
-        # 6. Comparativa de modelos
+        # Comparativa de modelos
         modelos = {
             "Regresión Logística": Pipeline([
                 ("prep", preprocessor),
@@ -305,8 +299,6 @@ with gráfico:
         ax1.set_xlabel("Tasa de Falsos Positivos")
         ax1.set_ylabel("Tasa de Verdaderos Positivos")
         ax1.legend()
-        st.pyplot(fig1)
-        plt.close(fig1)
         st.pyplot(fig1)
         plt.close()
 
