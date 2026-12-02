@@ -5,14 +5,6 @@ import numpy as np
 import pandas as pd
 import streamlit as st
 
-
-
-import numpy as np
-import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
-import joblib
-
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
@@ -22,7 +14,9 @@ from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 
-
+# ============================================================
+# CONFIGURACIÓN
+# ============================================================
 
 
 st.set_page_config(
@@ -31,10 +25,13 @@ st.set_page_config(
     layout="wide",
 )
 
-BASE_DIR = Path(__file__).resolve().parent.parent
+BASE_DIR = Path(__file__).resolve().parent
 MODEL_PATH = BASE_DIR / "Models" / "model_clasifi.pkl"
 DATA_PATH = BASE_DIR / "Data_tmp" / "df_EDA.parquet"
 
+# ============================================================
+# CARGA DE MODELO
+# ============================================================
 
 @st.cache_resource
 def load_artifact(path: Path) -> dict:
@@ -46,6 +43,47 @@ def load_eda_sample(path: Path) -> pd.DataFrame | None:
     if path.exists():
         return pd.read_parquet(path)
     return None
+
+# ============================================================
+# UTILIDADES
+# ============================================================
+
+def validate_artifact(artifact):
+    required_keys = [
+        "pipeline",
+        "features"
+    ]
+
+    missing = [
+        key for key in required_keys
+        if key not in artifact
+    ]
+
+    if missing:
+        raise ValueError(
+            f"Faltan claves en el artefacto: {missing}"
+        )
+
+
+def build_input_dataframe(values: dict):
+    return pd.DataFrame([values])
+
+# ============================================================
+# INFERENCIA
+# ============================================================
+
+def predict(pipeline, data):
+    prediction = pipeline.predict(data)[0]
+
+    probability = None
+
+    if hasattr(pipeline, "predict_proba"):
+        probability = (
+            pipeline.predict_proba(data)
+            .max()
+        )
+ 
+    return prediction, probability
 
 
 if not MODEL_PATH.exists():
@@ -196,10 +234,10 @@ with ejemplo:
             ]), cat_cols)
         ])
 
-        # 5. Dividimos los datos en entrenamiento y prueba
+        # Dividimos los datos en entrenamiento y prueba
         X_train, X_test, y_train, y_test = train_test_split(X, y, test_size=0.2, random_state=42, stratify=y)
 
-        # 6. Comparativa de modelos
+        # Comparativa de modelos
         modelos = {
             "Regresión Logística": LogisticRegression(max_iter=10000),
             "Random Forest": RandomForestClassifier(n_estimators=200, max_depth=12, random_state=42, n_jobs=-1)
