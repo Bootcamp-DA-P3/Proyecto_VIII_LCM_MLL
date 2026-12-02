@@ -74,8 +74,10 @@ def build_input_dataframe(values: dict):
 
 def predict(pipeline, data):
     prediction = pipeline.predict(data)[0]
-
-    probability = None
+    if hasattr(pipeline, "predict_proba"):
+        probability = pipeline.predict_proba(data)[0, 1] 
+    else:
+        probability = None
 
     if hasattr(pipeline, "predict_proba"):
         probability = (
