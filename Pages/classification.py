@@ -99,8 +99,14 @@ top_municipios = artifact.get("top_municipios", [])
 
 df_eda = load_eda_sample(DATA_PATH)
 
-# --- Cabecera ---
-st.title("Estudio de Análisis de Clasificación: Violencia Física")
+
+# ============================================================
+# APP
+# ============================================================
+
+def main():
+
+    st.title("Estudio de Análisis de Clasificación: Violencia Física")
 st.caption(
     "Visualización de resultados del modelo exportado (`model_clasifi.pkl`) y simulador interactivo de predicción."
 )
