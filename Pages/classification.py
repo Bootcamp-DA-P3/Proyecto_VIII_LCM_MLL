@@ -45,34 +45,6 @@ def load_eda_sample(path: Path) -> pd.DataFrame | None:
     return None
 
 # ============================================================
-# UTILIDADES
-# ============================================================
-
-def validate_artifact(artifact):
-    required_keys = [
-        "pipeline",
-        "features"
-    ]
-
-    missing = [
-        key for key in required_keys
-        if key not in artifact
-    ]
-
-    if missing:
-        raise ValueError(
-            f"Faltan claves en el artefacto: {missing}"
-        )
-
-
-def build_input_dataframe(values: dict):
-    return pd.DataFrame([values])
-def split_features(features, numerical_list):
-    #Separación de las features en numéricas y categóricas de forma segura.
-    num = [c for c in numerical_list if c in features]
-    cat = [c for c in features if c not in numerical_list]
-    return num, cat
-# ============================================================
 # INFERENCIA
 # ============================================================
 
@@ -138,7 +110,7 @@ with tab_resumen:
     col2.metric("Accuracy (Random Forest)", f"{metrics.get('accuracy', 'N/D')}")
     col3.metric("Nº de predictores", f"{len(features)}")
     col4.metric("Target", "Violencia_fisica (Sim / Não)")
-
+    # --- Matriz de Confusión ---
     st.markdown("---")
     st.subheader("Importancia de variables (Random Forest)")
 
@@ -177,8 +149,7 @@ with tab_simulador:
     st.subheader("Simulación de caso")
     st.write("Ajusta los valores de entrada para obtener la probabilidad estimada por el pipeline.")
 
-    num_cols = ["Edad_N", "Mes_notificación"]
-    cat_cols = [c for c in features if c not in num_cols]
+    num_cols, cat_cols = split_features(features, ["Edad_N", "Mes_notificación"])
 
     input_data: dict[str, object] = {}
 
